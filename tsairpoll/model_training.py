@@ -350,7 +350,7 @@ class RareTargetAugmenter(BaseEstimator):
 #         return X_aug, y_aug
 
 
-def preprocess_and_train(df, timestamps, selected_features, encoding_type, scaling_strategy, augmentation_mode, model_name, test_size, n_iter, cv, seed, linear_scaling, log_scale_target, n_train_records, verbose=False):
+def preprocess_and_train(df, timestamps, selected_features, encoding_type, scaling_strategy, augmentation_mode, model_name, test_size, n_iter, cv, seed, linear_scaling, log_scale_target, n_train_records, verbose=False, training_mode="cv", pysr_iterations=100):
     if n_train_records < 0:
         raise ValueError('n_train_records must be >= 0')
     if not isinstance(n_train_records, int):
@@ -530,7 +530,7 @@ def preprocess_and_train(df, timestamps, selected_features, encoding_type, scali
         #     verbosity=0
         # ),
         "symbolic_regression": PySRRegressor(
-            niterations=100,
+            niterations=pysr_iterations,
             maxdepth=10,#9,
             maxsize=30,#25,
             binary_operators=["+", "-", "*", "/", '^'],
@@ -700,9 +700,20 @@ def preprocess_and_train(df, timestamps, selected_features, encoding_type, scali
     # Create regressor with augmentation
     augmented_regressor = DataAugmenterRegressor(augmenter=augmenter, pipeline=pipeline, linear_scaling=linear_scaling, log_scale_target=log_scale_target)
 
-    # Hyperparameter tuning
-    search = RandomizedSearchCV(augmented_regressor, param_grids[model_name], n_iter=n_iter, cv=cv, n_jobs=1,
-                                scoring='neg_root_mean_squared_error', random_state=seed, refit=True, verbose=verbose)
-    search.fit(X_train, y_train)
+    # Direct fit and cross-validation are explicit, independently configurable modes.
+    # The original CV workflow is preserved for compatibility with the baseline.
+    if training_mode == "direct":
+        fitted_estimator = augmented_regressor
+    elif training_mode == "cv":
+        if cv < 2:
+            raise ValueError("cv must be >= 2 in training_mode='cv'.")
+        fitted_estimator = RandomizedSearchCV(
+            augmented_regressor, param_grids[model_name], n_iter=n_iter,
+            cv=cv, n_jobs=1, scoring="neg_root_mean_squared_error",
+            random_state=seed, refit=True, verbose=verbose
+        )
+    else:
+        raise ValueError(f"Unknown training mode: {training_mode}")
 
-    return search, X_train, X_test, y_train, y_test, train_timestamp, test_timestamp
+    fitted_estimator.fit(X_train, y_train)
+    return fitted_estimator, X_train, X_test, y_train, y_test, train_timestamp, test_timestamp

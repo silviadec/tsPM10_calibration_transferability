@@ -3,9 +3,10 @@ set -euo pipefail
 
 ITERATIONS="$1"
 SEED_INDEX="${2:-1}"
+TRAINING_MODE="${3:-direct}"
 
-PROJECT="$HOME/Tesi_DeCleva"
-RUN_ID="test_sr_${ITERATIONS}iter_orfeo_seed${SEED_INDEX}"
+PROJECT="${PROJECT_DIR:-$HOME/Tesi_DeCleva_experiments}"
+RUN_ID="test_sr_${TRAINING_MODE}_${ITERATIONS}iter_orfeo_seed${SEED_INDEX}"
 WORK="$PROJECT/hpc_runs/${RUN_ID}_${SLURM_JOB_ID}"
 
 # Vlaidate parameters
@@ -36,32 +37,6 @@ ln -s "$PROJECT/data" "$WORK/data"
 
 cd "$WORK"
 
-# Change PySR iterations in this job's private code copy
-python - "$ITERATIONS" <<'PY'
-import sys
-import re
-from pathlib import Path
-
-iterations = int(sys.argv[1])
-path = Path("tsairpoll/model_training.py")
-text = path.read_text()
-
-pattern = r"niterations\s*=\s*\d+\s*,"
-new_text, count = re.subn(
-    pattern,
-    f"niterations={iterations},",
-    text
-)
-
-if count != 1:
-    raise RuntimeError(
-        f"Expected 1 niterations setting, found {count}"
-    )
-
-path.write_text(new_text)
-print(f"PySR niterations = {iterations}")
-PY
-
 # Record the environment and job configuration
 python --version > software_versions.txt
 python -m pip show pysr >> software_versions.txt
@@ -89,6 +64,8 @@ time python main.py \
   --test_size 0.3 \
   --n_iter 40 \
   --cv 4 \
+  --training_mode "$TRAINING_MODE" \
+  --pysr_iterations "$ITERATIONS" \
   --linear_scaling 0 \
   --log_scale_target 0 \
   --n_train_records 0 \

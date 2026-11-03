@@ -48,7 +48,9 @@ def main():
     parser.add_argument("--model", type=str, required=True, help="Model name (e.g., 'random_forest', 'linear_regression').")
     parser.add_argument("--test_size", type=float, required=True, help="Proportion of the dataset to use for testing.")
     parser.add_argument("--n_iter", type=int, required=True, help="Number of iterations for hyperparameter search.")
-    parser.add_argument("--cv", type=int, required=True, help="Number of cross-validation folds.")
+    parser.add_argument("--cv", type=int, required=True, help="Number of cross-validation folds (used only in CV mode).")
+    parser.add_argument("--training_mode", choices=["cv", "direct"], default="cv", help="CV plus refit or single direct fit.")
+    parser.add_argument("--pysr_iterations", type=int, default=100, help="Evolutionary iterations per PySR fit.")
     parser.add_argument("--linear_scaling", type=int, required=True, help="Whether or not performing linear scaling.")
     parser.add_argument("--log_scale_target", type=int, required=True, help="Whether or not log-scaling target for regularization.")
     parser.add_argument("--n_train_records", type=int, required=True, help="Number of training records.")
@@ -68,6 +70,10 @@ def main():
     test_size = float(args.test_size)
     n_iter = int(args.n_iter)
     cv = int(args.cv)
+    training_mode = args.training_mode
+    pysr_iterations = args.pysr_iterations
+    if pysr_iterations < 1:
+        parser.error("--pysr_iterations must be positive")
     linear_scaling = int(args.linear_scaling)
     log_scale_target = int(args.log_scale_target)
     n_train_records = int(args.n_train_records)
@@ -132,7 +138,9 @@ def main():
             linear_scaling=linear_scaling != 0,
             log_scale_target=log_scale_target != 0,
             n_train_records=n_train_records,
-            verbose=verbose
+            verbose=verbose,
+            training_mode=training_mode,
+            pysr_iterations=pysr_iterations
         )
         end_time = time.time()
         execution_time_in_minutes = (end_time - start_time) * (1 / 60)
@@ -143,7 +151,7 @@ def main():
         score_dict_sincrotrone = {k: evaluate_model(search, X_train, X_sincrotrone, y_train, y_sincrotrone, k) for k in metrics}
 
         final_path = create_dir_path_results(
-            'results/',
+            os.path.join('results', f'{training_mode}_pysr{pysr_iterations}'),
             dataset=name_without_ext,
             features=features_for_the_results_file,
             encoding=encoding,
@@ -161,6 +169,8 @@ def main():
             os.makedirs(final_path, exist_ok=True)
 
         result_dict = {'seed': seed, 'seed_index': seed_index,
+                       'training_mode': training_mode, 'pysr_iterations': pysr_iterations,
+                       'cv_folds': cv if training_mode == 'cv' else None,
                        'selected_features': selected_features,
                        'data': data, 'timestamps': timestamps, 'run_id': run_id,
                        'execution_time_in_minutes': execution_time_in_minutes,
@@ -189,9 +199,11 @@ def main():
                                                 'test_score_sum_cocal': test_score_sum_cocal}
 
         if model == 'symbolic_regression':
-            result_dict['latex'] = str(search.best_estimator_.pipeline['regressor'].latex())
-            result_dict['sympy'] = str(search.best_estimator_.pipeline['regressor'].sympy())
-            result_dict['latex_table'] = str(search.best_estimator_.pipeline['regressor'].latex_table())
+            fitted = search.best_estimator_ if hasattr(search, 'best_estimator_') else search
+            pysr_model = fitted.pipeline['regressor']
+            result_dict['latex'] = str(pysr_model.latex())
+            result_dict['sympy'] = str(pysr_model.sympy())
+            result_dict['latex_table'] = str(pysr_model.latex_table())
 
         if model == 'GP-GOMEA':
             result_dict['sympy'] = str(search.best_estimator_.pipeline['regressor'].get_model().replace("p/", "/").replace("plog", "log"))
