@@ -530,7 +530,7 @@ def preprocess_and_train(df, timestamps, selected_features, encoding_type, scali
         #     verbosity=0
         # ),
         "symbolic_regression": PySRRegressor(
-            niterations=1000,
+            niterations=100,
             maxdepth=10,#9,
             maxsize=30,#25,
             binary_operators=["+", "-", "*", "/", '^'],
