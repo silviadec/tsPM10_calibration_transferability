@@ -10,6 +10,8 @@ import zlib
 import time
 import traceback
 import json
+import hashlib
+from dataclasses import asdict
 import argparse
 import warnings
 
@@ -17,7 +19,7 @@ from tsairpoll.model_evaluation import evaluate_model
 from tsairpoll.model_training import preprocess_and_train
 
 from sklearn.exceptions import ConvergenceWarning
-from tsairpoll.data_loader import load_data, create_dir_path_results, dataframe_filtered_to_numpy
+from tsairpoll.data_loader import load_data, create_dir_path_results, dataframe_filtered_to_numpy, build_experiment_datasets, experiment_xy
 
 from tsairpoll.utils import is_valid_filename, save_pkl
 
@@ -31,6 +33,232 @@ warnings.filterwarnings("ignore", category=ConvergenceWarning)
 completed_csv_lock = threading.Lock()
 
 
+# Subset-specific workflow. Legacy behavior is unchanged unless --subset is set.
+def _file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _score_partition(model, frame, features):
+    """Score one disjoint evaluation group without refitting preprocessing."""
+    from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
+    import numpy as np
+
+    count = len(frame)
+    if count == 0:
+        return {'n': 0, 'r2': None, 'mae': None, 'mse': None, 'rmse': None}
+    X, y = experiment_xy(frame, features)
+    pred = np.asarray(model.predict(X)).reshape(-1)
+    if pred.shape != y.shape or not np.all(np.isfinite(pred)):
+        raise ValueError('Invalid predictions for an evaluation group.')
+    mse = float(mean_squared_error(y, pred))
+    return {
+        'n': int(count),
+        'r2': float(r2_score(y, pred)) if count >= 2 else None,
+        'mae': float(mean_absolute_error(y, pred)),
+        'mse': mse,
+        'rmse': float(np.sqrt(mse)),
+    }
+
+
+def run_subset_experiment(args, seed):
+    """Fit on a selected subset and score internal/excluded/external groups."""
+    from tsairpoll.subset_sampling import EXPERIMENTS
+
+    if args.subset not in EXPERIMENTS:
+        raise ValueError(
+            f'Unknown subset {args.subset!r}; available: {sorted(EXPERIMENTS)}'
+        )
+    if args.train_site not in ('volontari', 'carpineto', 'sincrotrone'):
+        raise ValueError('train_site must be volontari, carpineto or sincrotrone.')
+    if not args.features.strip():
+        raise ValueError('An explicit comma-separated feature list is required.')
+    if args.n_train_records != 0:
+        raise ValueError('Subset experiments require --n_train_records 0.')
+    if args.training_mode != 'direct' and args.model == 'symbolic_regression':
+        raise ValueError('Subset PySR experiments must use --training_mode direct.')
+
+    features = [item.strip() for item in args.features.split(',') if item.strip()]
+    if len(features) != len(set(features)):
+        raise ValueError('Duplicate feature names are not allowed.')
+
+    # All sites share the same observational schema but have separate references.
+    base_dir = os.path.dirname(args.data)
+    data_paths = {
+        site: os.path.join(base_dir, f'{site}.csv')
+        for site in ('volontari', 'carpineto', 'sincrotrone')
+    }
+    time_paths = {
+        site: os.path.join(base_dir, f'{site}_timestamps.csv')
+        for site in data_paths
+    }
+    data_by_site = {site: load_data(path) for site, path in data_paths.items()}
+    timestamps_by_site = {site: load_data(path) for site, path in time_paths.items()}
+
+    prepared = build_experiment_datasets(
+        data_by_site, timestamps_by_site,
+        train_site=args.train_site,
+        spec=EXPERIMENTS[args.subset],
+        seed=seed,
+        test_size=args.test_size,
+    )
+
+    # Keep target in the last position for the original training implementation.
+    train_df = data_by_site[args.train_site]
+    train_timestamps = timestamps_by_site[args.train_site]
+    start = time.time()
+    model, X_train, X_test, y_train, y_test, _, _ = preprocess_and_train(
+        df=train_df,
+        timestamps=train_timestamps,
+        selected_features=features,
+        encoding_type=args.encoding,
+        scaling_strategy=args.scaling,
+        augmentation_mode=args.augmentation,
+        model_name=args.model,
+        test_size=args.test_size,
+        n_iter=args.n_iter,
+        cv=args.cv,
+        seed=seed,
+        linear_scaling=bool(args.linear_scaling),
+        log_scale_target=bool(args.log_scale_target),
+        n_train_records=args.n_train_records,
+        verbose=int(args.verbose),
+        training_mode=args.training_mode,
+        pysr_iterations=args.pysr_iterations,
+        experiment_data=prepared,
+    )
+    elapsed_min = (time.time() - start) / 60.0
+
+    evaluations = {
+        'train': _score_partition(model, prepared['train'], features),
+        'internal_test': _score_partition(model, prepared['internal_test'], features),
+        'same_site_excluded': _score_partition(model, prepared['same_site_excluded'], features),
+        'external': {}
+    }
+    for site, partitions in prepared['external'].items():
+        evaluations['external'][site] = {
+            group: _score_partition(model, frame, features)
+            for group, frame in partitions.items()
+        }
+
+    # Export predictions in original physical units, alongside stable row identifiers.
+    import pandas as pd
+    import numpy as np
+
+    prediction_frames = []
+
+    def collect_predictions(frame, site, partition):
+        if frame.empty:
+            return
+        X, y = experiment_xy(frame, features)
+        pred = np.asarray(model.predict(X)).reshape(-1)
+        if pred.shape != y.shape or not np.all(np.isfinite(pred)):
+            raise ValueError(f'Invalid predictions for {site}/{partition}')
+        prediction_frames.append(pd.DataFrame({
+            'site': site,
+            'partition': partition,
+            'source_row_id': frame['source_row_id'].to_numpy(dtype=int),
+            'timestamp': frame['timestamp'].astype(str).to_numpy(),
+            'y_true': y,
+            'y_pred': pred,
+            'residual': y - pred,
+        }))
+
+    for group in ('train', 'internal_test', 'same_site_excluded'):
+        collect_predictions(prepared[group], args.train_site, group)
+    for site, partitions in prepared['external'].items():
+        for group, frame in partitions.items():
+            collect_predictions(frame, site, group)
+
+    fitted = model.best_estimator_ if hasattr(model, 'best_estimator_') else model
+    transformed_features = fitted.pipeline['preprocessor'].get_feature_names_out().tolist()
+
+    file_hashes = {
+        site: {
+            'data': _file_sha256(data_paths[site]),
+            'timestamps': _file_sha256(time_paths[site]),
+        }
+        for site in data_paths
+    }
+    result = {
+        'schema_version': 2,
+        'experiment_id': prepared['experiment_id'],
+        'subset': prepared['experiment_id'],
+        'selection_rule': asdict(EXPERIMENTS[args.subset]),
+        'train_site': args.train_site,
+        'seed_index': args.seed_index,
+        'seed': seed,
+        'run_id': args.run_id,
+        'training_mode': args.training_mode,
+        'model': args.model,
+        'pysr_iterations': args.pysr_iterations,
+        'iterations': args.pysr_iterations,
+        'test_size': args.test_size,
+        'selected_features': features,
+        'transformed_feature_names': transformed_features,
+        'encoding': args.encoding,
+        'scaling': args.scaling,
+        'augmentation': args.augmentation,
+        'n_iter': args.n_iter,
+        'cv_folds': args.cv if args.training_mode == 'cv' else None,
+        'linear_scaling': bool(args.linear_scaling),
+        'log_scale_target': bool(args.log_scale_target),
+        'execution_time_in_minutes': elapsed_min,
+        'counts': {
+            'selected': prepared['selected_count'],
+            'train': len(prepared['train']),
+            'internal_test': len(prepared['internal_test']),
+            'same_site_excluded': len(prepared['same_site_excluded']),
+            'external': {
+                site: {key: len(frame) for key, frame in groups.items()}
+                for site, groups in prepared['external'].items()
+            },
+        },
+        'source_row_ids': {
+            **{
+                key: prepared[key]['source_row_id'].astype(int).tolist()
+                for key in ('train', 'internal_test', 'same_site_excluded')
+            },
+            'external': {
+                site: {group: frame['source_row_id'].astype(int).tolist()
+                       for group, frame in groups.items()}
+                for site, groups in prepared['external'].items()
+            },
+        },
+        'data_sha256': file_hashes,
+        'evaluations': evaluations,
+    }
+    if args.model == 'symbolic_regression':
+        fitted = model.best_estimator_ if hasattr(model, 'best_estimator_') else model
+        symbolic = fitted.pipeline['regressor']
+        result['latex'] = str(symbolic.latex())
+        result['sympy'] = str(symbolic.sympy())
+        result['latex_table'] = str(symbolic.latex_table())
+
+    # Keep experiment output physically separate from the baseline result tree.
+    path = os.path.join(
+        'results', 'subset_experiments',
+        args.subset, args.train_site,
+        f'{args.model}_{args.pysr_iterations}iter',
+        args.run_id,
+    )
+    os.makedirs(path, exist_ok=True)
+    json_path = os.path.join(path, f'result{args.seed_index}.json')
+    with open(json_path, 'w', encoding='utf-8') as handle:
+        json.dump(result, handle, indent=2, allow_nan=False)
+    predictions_path = os.path.join(path, f'predictions{args.seed_index}.csv')
+    pd.concat(prediction_frames, ignore_index=True).to_csv(predictions_path, index=False)
+    save_pkl(model, os.path.join(path, f'search{args.seed_index}.pkl'))
+    print(f'Completed subset experiment: {args.subset}, train_site={args.train_site}, seed_index={args.seed_index}')
+    print(f'Selected={prepared["selected_count"]}, train={len(prepared["train"])}, internal_test={len(prepared["internal_test"])}')
+    print(f'Result saved at: {json_path}')
+    print(f'Predictions saved at: {predictions_path}')
+    return result
+
+
 def main():
     run_with_exceptions_path: str = 'run_with_exceptions/'
 
@@ -41,6 +269,8 @@ def main():
 
     # Command-line arguments
     parser.add_argument("--data", type=str, required=True, help="Path to the CSV file containing the dataset.")
+    parser.add_argument('--subset', default=None, help='Subset experiment identifier (omitted: legacy baseline).')
+    parser.add_argument('--train_site', default='volontari', choices=['volontari', 'carpineto', 'sincrotrone'], help='Training site for subset experiments.')
     parser.add_argument("--features", type=str, required=True, help="List of selected feature names separated by comma.")
     parser.add_argument("--encoding", type=str, required=True, help="Encoding type for categorical features.")
     parser.add_argument("--scaling", type=str, required=True, help="Scaling strategy for numerical features.")
@@ -106,6 +336,10 @@ def main():
             # THE ACTUAL SEED TO BE USED IS LOCATED AT POSITION seed_index - 1 SINCE seed_index IS AN INDEX THAT STARTS FROM 1
             all_actual_seeds = [int(curr_actual_seed_as_str) for curr_actual_seed_as_str in f.readlines()]
         seed = all_actual_seeds[seed_index - 1]
+        if args.subset is not None:
+            run_subset_experiment(args, seed)
+            return
+
 
         # Load datasets
         df = load_data(data)
@@ -229,6 +463,8 @@ def main():
             with open(os.path.join(run_with_exceptions_path, 'error_in_error.txt'), 'w') as f:
                 f.write(str(traceback.format_exc()) + '\n\n')
             print(str(ee))
+        if args.subset is not None:
+            raise  # Subset jobs must report failure to SLURM.
 
     if profiling != 0:
         pr.disable()

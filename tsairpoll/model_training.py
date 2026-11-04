@@ -350,7 +350,7 @@ class RareTargetAugmenter(BaseEstimator):
 #         return X_aug, y_aug
 
 
-def preprocess_and_train(df, timestamps, selected_features, encoding_type, scaling_strategy, augmentation_mode, model_name, test_size, n_iter, cv, seed, linear_scaling, log_scale_target, n_train_records, verbose=False, training_mode="cv", pysr_iterations=100):
+def preprocess_and_train(df, timestamps, selected_features, encoding_type, scaling_strategy, augmentation_mode, model_name, test_size, n_iter, cv, seed, linear_scaling, log_scale_target, n_train_records, verbose=False, training_mode="cv", pysr_iterations=100, experiment_data=None):
     if n_train_records < 0:
         raise ValueError('n_train_records must be >= 0')
     if not isinstance(n_train_records, int):
@@ -367,32 +367,50 @@ def preprocess_and_train(df, timestamps, selected_features, encoding_type, scali
     np.random.seed(seed)
 
     target = df.columns[-1]
-    if len(selected_features) == 0:
-        df = df.copy()
+
+    if experiment_data is None:
+        # Original baseline path: preserve the existing split and feature ordering.
+        if len(selected_features) == 0:
+            df = df.copy()
+        else:
+            df = df[selected_features + [target]].copy()
+
+        categorical_cols = df.select_dtypes(include=['object']).columns.tolist()
+        numerical_cols = df.select_dtypes(include=['number']).columns.tolist()
+        numerical_cols.remove(target)
+
+        train_df, train_timestamp, test_df, test_timestamp = split_data(
+            df, timestamps, test_size=test_size, random_state=seed, sort=False
+        )
+        X_train = train_df.iloc[:, :-1]
+        y_train = train_df[target].to_numpy()
+        X_test = test_df.iloc[:, :-1]
+        y_test = test_df[target].to_numpy()
     else:
-        df = df[selected_features + [target]].copy()
+        # Experiment path: subset selection and splitting happened upstream.
+        # Only the selected training partition is ever used for fitting.
+        from tsairpoll.data_loader import experiment_xy
 
-    categorical_cols = df.select_dtypes(include=['object']).columns.tolist()
-    numerical_cols = df.select_dtypes(include=['number']).columns.tolist()
-    numerical_cols.remove(target)
+        required = {'train', 'internal_test'}
+        if not isinstance(experiment_data, dict) or not required.issubset(experiment_data):
+            raise ValueError("experiment_data requires 'train' and 'internal_test'.")
+        if not selected_features:
+            raise ValueError('Subset experiments require an explicit feature list.')
 
-    # Split data
-    train_df, train_timestamp, test_df, test_timestamp = split_data(df, timestamps, test_size=test_size, random_state=seed, sort=False)
+        train_frame = experiment_data['train']
+        test_frame = experiment_data['internal_test']
+        X_train, y_train = experiment_xy(train_frame, selected_features, target=target)
+        X_test, y_test = experiment_xy(test_frame, selected_features, target=target)
+        train_timestamp = train_frame['timestamp'].astype(str).copy()
+        test_timestamp = test_frame['timestamp'].astype(str).copy()
 
-    X_train = train_df.iloc[:,:-1]
-    y_train = train_df[target].to_numpy()
+        categorical_cols = X_train.select_dtypes(include=['object']).columns.tolist()
+        numerical_cols = X_train.select_dtypes(include=['number']).columns.tolist()
 
     if n_train_records > 0:
-        X_train = X_train.iloc[:n_train_records,:]
+        X_train = X_train.iloc[:n_train_records, :]
         y_train = y_train[:n_train_records]
-
-        if isinstance(train_timestamp, pd.Series):
-            train_timestamp = train_timestamp.iloc[:n_train_records]
-        else:
-            train_timestamp = train_timestamp.iloc[:n_train_records, :]
-
-    X_test = test_df.iloc[:, :-1]
-    y_test = test_df[target].to_numpy()
+        train_timestamp = train_timestamp.iloc[:n_train_records]
 
     #y_train = np.where(y_train == 0.0, 0.00000001, y_train)
 

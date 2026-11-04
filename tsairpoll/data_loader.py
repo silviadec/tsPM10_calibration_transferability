@@ -459,3 +459,101 @@ def create_dir_path_results(base_path, dataset, features, encoding, scaling, aug
     )
 
     return s
+
+
+# ---------------------------------------------------------------
+# Subset experiments: data preparation without fitting a model.
+# The baseline loading and splitting functions above are unchanged.
+# ---------------------------------------------------------------
+
+
+def build_experiment_datasets(
+    data_by_site, timestamps_by_site, *, train_site, spec,
+    seed, test_size=0.30
+):
+    """Create reproducible, non-overlapping training-site partitions.
+
+    Parameters
+    ----------
+    data_by_site, timestamps_by_site : dict[str, pd.DataFrame]
+        Matching site names; data and timestamps retain original row order.
+    train_site : str
+        The only site used to fit the model.
+    spec : SubsetSpec
+        An experimental selection rule from tsairpoll.subset_sampling.
+    seed : int
+        Random seed used only for the 70/30 split.
+
+    Returns
+    -------
+    dict
+        Frames retain source_row_id and timestamp; these are metadata,
+        and must not be used as model predictors.
+    """
+    from tsairpoll.subset_sampling import (
+        prepare_site, select_subset, split_selected, selection_mask
+    )
+
+    if not 0 < test_size < 1:
+        raise ValueError('test_size must be strictly between 0 and 1.')
+    if set(data_by_site) != set(timestamps_by_site):
+        raise ValueError('Data and timestamp site names must match.')
+    if train_site not in data_by_site:
+        raise ValueError(f'Unknown training site: {train_site}')
+
+    prepared = {
+        site: prepare_site(df, timestamps_by_site[site])
+        for site, df in data_by_site.items()
+    }
+
+    selected, excluded = select_subset(prepared[train_site], spec)
+    train, internal_test = split_selected(
+        selected, seed=seed, test_size=test_size
+    )
+
+    external = {}
+    for site, frame in prepared.items():
+        if site == train_site:
+            continue
+        mask = selection_mask(frame, spec)
+        external[site] = {
+            'same_condition': frame.loc[mask].copy(),
+            'other_conditions': frame.loc[~mask].copy(),
+            'full': frame.copy(),
+        }
+        if len(external[site]['same_condition']) + len(
+            external[site]['other_conditions']
+        ) != len(frame):
+            raise AssertionError(f'Incomplete partition at site {site}')
+
+    ids_train = set(train['source_row_id'])
+    ids_test = set(internal_test['source_row_id'])
+    ids_excluded = set(excluded['source_row_id'])
+    if ids_train & ids_test or ids_train & ids_excluded or ids_test & ids_excluded:
+        raise AssertionError('Training-site partitions overlap.')
+    if len(train) + len(internal_test) + len(excluded) != len(prepared[train_site]):
+        raise AssertionError('Training-site partitions do not cover all observations.')
+
+    return {
+        'experiment_id': spec.experiment_id,
+        'train_site': train_site,
+        'train': train,
+        'internal_test': internal_test,
+        'same_site_excluded': excluded,
+        'selected_count': len(selected),
+        'external': external,
+    }
+
+
+def experiment_xy(frame, selected_features, target='PM10_ARPA'):
+    """Return X and y while excluding metadata, regardless of column order."""
+    feature_list = list(selected_features)
+    forbidden = {'timestamp', 'source_row_id', target}
+    if any(feature in forbidden for feature in feature_list):
+        raise ValueError('Metadata and target cannot be used as predictors.')
+    if len(feature_list) != len(set(feature_list)):
+        raise ValueError('Duplicate feature names are not allowed.')
+    missing = [c for c in [*feature_list, target] if c not in frame.columns]
+    if missing:
+        raise ValueError(f'Missing feature/target columns: {missing}')
+    return frame.loc[:, feature_list].copy(), frame[target].to_numpy(copy=True)
