@@ -1,0 +1,103 @@
+{
+    "seed": 29257,
+    "seed_index": 7,
+    "training_mode": "direct",
+    "pysr_iterations": 1000,
+    "cv_folds": null,
+    "selected_features": [
+        "season",
+        "time_of_day",
+        "dew_point",
+        "NUM_MEASUREMENTS",
+        "BM_P_MEAN",
+        "GPS_KMH_MEAN",
+        "GPS_DIR_MEAN",
+        "GPS_ALT_MEAN",
+        "PM10_MEAN"
+    ],
+    "data": "data/formatted/volontari.csv",
+    "timestamps": "data/formatted/volontari_timestamps.csv",
+    "run_id": "test_sr_direct_1000iter_orfeo_seed7",
+    "execution_time_in_minutes": 67.78633029858271,
+    "volontari": {
+        "r2": {
+            "train_score": 0.4806926558448872,
+            "test_score": 0.43597348411162773,
+            "train_score_sum_cocal": 0.7825079785698846,
+            "test_score_sum_cocal": 0.748063239932818
+        },
+        "mae": {
+            "train_score": 7.017546956553377,
+            "test_score": 6.7613736500109765,
+            "train_score_sum_cocal": 7.017546956553377,
+            "test_score_sum_cocal": 6.761373650010976
+        },
+        "mse": {
+            "train_score": 91.98343741881706,
+            "test_score": 79.75173600911609,
+            "train_score_sum_cocal": 91.98343741881706,
+            "test_score_sum_cocal": 79.75173600911609
+        },
+        "rmse": {
+            "train_score": 9.590799623535936,
+            "test_score": 8.930382747067233,
+            "train_score_sum_cocal": 9.590799623535936,
+            "test_score_sum_cocal": 8.930382747067233
+        }
+    },
+    "carpineto": {
+        "r2": {
+            "train_score": 0.4806926558448872,
+            "test_score": 0.3708140499361634,
+            "train_score_sum_cocal": 0.7825079785698846,
+            "test_score_sum_cocal": 0.7351579493321276
+        },
+        "mae": {
+            "train_score": 7.017546956553377,
+            "test_score": 5.999893169769525,
+            "train_score_sum_cocal": 7.017546956553377,
+            "test_score_sum_cocal": 5.999893169769525
+        },
+        "mse": {
+            "train_score": 91.98343741881706,
+            "test_score": 67.34130664066859,
+            "train_score_sum_cocal": 91.98343741881706,
+            "test_score_sum_cocal": 67.34130664066859
+        },
+        "rmse": {
+            "train_score": 9.590799623535936,
+            "test_score": 8.206174909217363,
+            "train_score_sum_cocal": 9.590799623535936,
+            "test_score_sum_cocal": 8.206174909217363
+        }
+    },
+    "sincrotrone": {
+        "r2": {
+            "train_score": 0.4806926558448872,
+            "test_score": -297.20546212499147,
+            "train_score_sum_cocal": 0.7825079785698846,
+            "test_score_sum_cocal": -130.19559089643442
+        },
+        "mae": {
+            "train_score": 7.017546956553377,
+            "test_score": 17.39285293552455,
+            "train_score_sum_cocal": 7.017546956553377,
+            "test_score_sum_cocal": 17.39285293552455
+        },
+        "mse": {
+            "train_score": 91.98343741881706,
+            "test_score": 20101.84866460838,
+            "train_score_sum_cocal": 91.98343741881706,
+            "test_score_sum_cocal": 20101.848664608373
+        },
+        "rmse": {
+            "train_score": 9.590799623535936,
+            "test_score": 141.78098837505817,
+            "train_score_sum_cocal": 9.590799623535936,
+            "test_score_sum_cocal": 141.78098837505814
+        }
+    },
+    "latex": "x_{10} + \\frac{\\left(25.3 - \\left(x_{14} + x_{3}\\right)\\right) \\left(x_{14} - \\left(- x_{2} x_{8} \\left(x_{8} + \\left|{x_{14}}\\right|\\right) - 1.61\\right)\\right)}{- x_{10} x_{4} x_{8} + x_{7} + 2.94}",
+    "sympy": "x10 + (25.329685 - (x14 + x3))*(x14 - (-x2*x8*(x8 + Abs(x14)) - 1.6099025))/(-x10*x4*x8 + x7 + 2.9396877)",
+    "latex_table": "\\usepackage{breqn}\n\\usepackage{booktabs}\n\n...\n\n\\begin{table}[h]\n\\begin{center}\n\\begin{tabular}{@{}cccc@{}}\n\\toprule\nEquation & Complexity & Loss & Score \\\\\n\\midrule\n$y = 16.4$ & $1$ & $177.$ & $0.0$ \\\\\n$y = x_{14} + 16.0$ & $3$ & $156.$ & $0.0648$ \\\\\n$y = \\left(x_{14} + 2.59\\right) 5.56$ & $5$ & $111.$ & $0.167$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = \\left(x_{14} - -2.64\\right) \\left(x_{8} + 5.56\\right) \\end{dmath*} \\end{minipage} & $7$ & $107.$ & $0.0219$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = \\left(x_{14} - -2.68\\right) \\left(- x_{7} + x_{8} + 5.66\\right) \\end{dmath*} \\end{minipage} & $9$ & $104.$ & $0.0118$ \\\\\n$y = {16.2}^{x_{8}} + x_{14} \\cdot 5.52 + 12.2$ & $10$ & $102.$ & $0.0212$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = {17.0}^{x_{8}} + x_{10} + x_{14} \\cdot 5.48 + 12.1 \\end{dmath*} \\end{minipage} & $12$ & $100.$ & $0.00847$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = \\left(x_{14} + \\left|{{4.07}^{x_{8}} + x_{10}}\\right| + 1.61\\right) 5.00 \\end{dmath*} \\end{minipage} & $13$ & $100.$ & $0.00148$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = {17.0}^{x_{8}} + x_{10} + x_{14} \\left(5.63 - x_{7}\\right) + 12.1 \\end{dmath*} \\end{minipage} & $14$ & $99.3$ & $0.00781$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = \\left({4.73}^{\\operatorname{re}{\\left(x_{8}\\right)}} \\left|{x_{10} + 0.819}\\right| + x_{14} + 1.90\\right) 5.07 \\end{dmath*} \\end{minipage} & $15$ & $97.0$ & $0.0231$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = \\left(5.19 - x_{7}\\right) \\left({4.48}^{\\operatorname{re}{\\left(x_{8}\\right)}} \\left|{x_{10} + 0.827}\\right| + x_{14} + 1.93\\right) \\end{dmath*} \\end{minipage} & $17$ & $94.6$ & $0.0126$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = - x_{0} + \\left(5.27 - x_{7}\\right) \\left({4.44}^{\\operatorname{re}{\\left(x_{8}\\right)}} \\left|{x_{10} + 0.813}\\right| + x_{14} + 1.97\\right) \\end{dmath*} \\end{minipage} & $19$ & $93.7$ & $0.00502$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = - 2.66 x_{0} + \\left(5.40 - x_{7}\\right) \\left({4.36}^{\\operatorname{re}{\\left(x_{8}\\right)}} \\left|{x_{10} + 0.795}\\right| + x_{14} + 2.03\\right) \\end{dmath*} \\end{minipage} & $21$ & $93.1$ & $0.00322$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = - 2.66 x_{0} + \\left(5.40 - x_{7}\\right) \\left({4.36}^{\\operatorname{re}{\\left(x_{8}\\right)}} \\left|{x_{10} + 0.795}\\right| + x_{14} - -0.133 + 1.90\\right) \\end{dmath*} \\end{minipage} & $23$ & $93.1$ & $5.37 \\cdot 10^{-8}$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = - {17.5}^{x_{8}} x_{0} + \\left(5.37 - x_{7}\\right) \\left({4.92}^{\\operatorname{re}{\\left(x_{8}\\right)}} \\left|{x_{10} + 0.798}\\right| + x_{14} + 1.95\\right) \\end{dmath*} \\end{minipage} & $24$ & $92.2$ & $0.00917$ \\\\\n\\begin{minipage}{0.8\\linewidth} \\vspace{-1em} \\begin{dmath*} y = x_{10} + \\frac{\\left(25.3 - \\left(x_{14} + x_{3}\\right)\\right) \\left(x_{14} - \\left(- x_{2} x_{8} \\left(x_{8} + \\left|{x_{14}}\\right|\\right) - 1.61\\right)\\right)}{- x_{10} x_{4} x_{8} + x_{7} + 2.94} \\end{dmath*} \\end{minipage} & $30$ & $92.0$ & $0.000466$ \\\\\n\\bottomrule\n\\end{tabular}\n\\end{center}\n\\end{table}"
+}

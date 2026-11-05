@@ -189,3 +189,12 @@ __pycache__/
 # Local environments
 .conda/
 .venv/
+
+# Local experiment results and backups
+/experiment_results/direct_300_raw/
+/experiment_results/direct_1000_raw/
+/experiment_results/subsets_raw_backup/
+/experiment_results/summary/
+
+#Temporary reorganization script
+/reorganize_results.py
