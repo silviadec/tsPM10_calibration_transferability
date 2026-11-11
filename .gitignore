@@ -198,3 +198,4 @@ __pycache__/
 
 #Temporary reorganization script
 /reorganize_results.py
+*.bak

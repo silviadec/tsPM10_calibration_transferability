@@ -80,9 +80,36 @@ def split_selected(selected: pd.DataFrame, seed: int, test_size: float = 0.30):
         raise AssertionError('Train/test overlap detected.')
     return train.copy(), test.copy()
 
-
 EXPERIMENTS = {
     'full': SubsetSpec('full', 'all'),
-    'warm_months': SubsetSpec('warm_months', 'months', months=(5, 6, 7, 8, 9)),
-    'cold_months': SubsetSpec('cold_months', 'months', months=(11, 12, 1, 2, 3)),
-}
+    # Temporal subsets
+    'warm_months': SubsetSpec(
+        'warm_months', 'months', months=(5, 6, 7, 8, 9)
+    ),
+
+    'cold_months': SubsetSpec(
+        'cold_months', 'months', months=(11, 12, 1, 2, 3)
+    ),
+
+    # PM10 concentration subsets
+    'pm10_low': SubsetSpec(
+        'pm10_low', 'low',
+        feature='PM10_MEAN', threshold=6.04
+    ),
+
+    'pm10_high': SubsetSpec(
+        'pm10_high', 'high',
+        feature='PM10_MEAN', threshold=10.20
+    ),
+
+    # Dew point subsets
+    'dew_point_low': SubsetSpec(
+        'dew_point_low', 'low',
+        feature='dew_point', threshold=9.05
+    ),
+
+    'dew_point_high': SubsetSpec(
+        'dew_point_high', 'high',
+        feature='dew_point', threshold=15.50
+    ),
+} 
