@@ -1,5 +1,4 @@
 import os
-
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -462,8 +461,8 @@ def create_dir_path_results(base_path, dataset, features, encoding, scaling, aug
 
 
 # ---------------------------------------------------------------
-# Subset experiments: data preparation without fitting a model.
-# The baseline loading and splitting functions above are unchanged.
+# Subset experiments: data preparation
+# The functions above are unchanged
 # ---------------------------------------------------------------
 
 
@@ -506,7 +505,7 @@ def build_experiment_datasets(
         for site, df in data_by_site.items()
     }
 
-    selected, excluded = select_subset(prepared[train_site], spec)
+    selected, excluded = select_subset(prepared[train_site], spec, seed=seed)
     train, internal_test = split_selected(
         selected, seed=seed, test_size=test_size
     )
@@ -515,16 +514,21 @@ def build_experiment_datasets(
     for site, frame in prepared.items():
         if site == train_site:
             continue
-        mask = selection_mask(frame, spec)
-        external[site] = {
-            'same_condition': frame.loc[mask].copy(),
-            'other_conditions': frame.loc[~mask].copy(),
-            'full': frame.copy(),
-        }
-        if len(external[site]['same_condition']) + len(
-            external[site]['other_conditions']
-        ) != len(frame):
-            raise AssertionError(f'Incomplete partition at site {site}')
+        if spec.kind == 'random':
+            external[site] = {
+                'full': frame.copy()
+            }
+        else:
+            mask = selection_mask(frame, spec)
+            external[site] = {
+                'same_condition': frame.loc[mask].copy(),
+                'other_conditions': frame.loc[~mask].copy(),
+                'full': frame.copy(),
+            }
+            if len(external[site]['same_condition']) + len(
+                external[site]['other_conditions']
+            ) != len(frame):
+                raise AssertionError(f'Incomplete partition at site {site}') 
 
     ids_train = set(train['source_row_id'])
     ids_test = set(internal_test['source_row_id'])

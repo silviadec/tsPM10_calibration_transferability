@@ -19,6 +19,8 @@ class SubsetSpec:
     feature: Optional[str] = None
     threshold: Optional[float] = None
     months: Optional[Sequence[int]] = None
+    n_samples: Optional[int] = None
+    fixed_seed: Optional[int] = None
 
 
 def prepare_site(data: pd.DataFrame, timestamps: pd.DataFrame) -> pd.DataFrame:
@@ -56,17 +58,32 @@ def selection_mask(frame: pd.DataFrame, spec: SubsetSpec) -> pd.Series:
         return values.le(spec.threshold) if spec.kind == 'low' else values.gt(spec.threshold)
     raise ValueError(f'Unknown subset kind: {spec.kind}')
 
-
-def select_subset(frame: pd.DataFrame, spec: SubsetSpec):
-    """Return selected and excluded observations, each with original row IDs."""
-    mask = selection_mask(frame, spec)
-    selected = frame.loc[mask].copy()
-    excluded = frame.loc[~mask].copy()
+    
+def select_subset(frame: pd.DataFrame, spec: SubsetSpec, seed=None):
+    """Select observations before the 70/30 split."""
+    if spec.kind == 'random':
+        if spec.n_samples is None or not 0 < spec.n_samples <= len(frame):
+            raise ValueError('Invalid random subset size.')
+        sampling_seed = (
+            spec.fixed_seed if spec.fixed_seed is not None else seed
+        )
+        if sampling_seed is None:
+            raise ValueError('Random subset requires a seed.')
+        selected = frame.sample(
+            n=spec.n_samples,
+            random_state=int(sampling_seed),
+            replace=False
+        ).sort_index().copy()
+        excluded = frame.drop(index=selected.index).copy()
+    else:
+        mask = selection_mask(frame, spec)
+        selected = frame.loc[mask].copy()
+        excluded = frame.loc[~mask].copy()
     if len(selected) + len(excluded) != len(frame):
         raise AssertionError('Partition does not cover the full dataset.')
     if selected.empty:
         raise ValueError(f'No observations selected for {spec.experiment_id}.')
-    return selected, excluded
+    return selected, excluded 
 
 
 def split_selected(selected: pd.DataFrame, seed: int, test_size: float = 0.30):
@@ -79,6 +96,7 @@ def split_selected(selected: pd.DataFrame, seed: int, test_size: float = 0.30):
     if set(train.source_row_id) & set(test.source_row_id):
         raise AssertionError('Train/test overlap detected.')
     return train.copy(), test.copy()
+
 
 EXPERIMENTS = {
     'full': SubsetSpec('full', 'all'),
@@ -112,4 +130,19 @@ EXPERIMENTS = {
         'dew_point_high', 'high',
         feature='dew_point', threshold=15.50
     ),
+    
+    #Random sampling: different sample for each run
+    'random_500_variable': SubsetSpec(
+        'random_500_variable',
+        'random',
+        n_samples=500
+    ),
+
+    # Random sampling: same sample for all runs
+    'random_500_fixed': SubsetSpec(
+        'random_500_fixed',
+        'random',
+        n_samples=500,
+        fixed_seed=83811
+    )
 } 
