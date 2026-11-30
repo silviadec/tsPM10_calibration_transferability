@@ -1,0 +1,100 @@
+{
+    "seed": 71483,
+    "seed_index": 13,
+    "training_mode": "direct",
+    "pysr_iterations": 1000,
+    "cv_folds": null,
+    "selected_features": [
+        "season",
+        "time_of_day",
+        "dew_point",
+        "NUM_MEASUREMENTS",
+        "BM_P_MEAN",
+        "GPS_KMH_MEAN",
+        "GPS_DIR_MEAN",
+        "GPS_ALT_MEAN",
+        "PM10_MEAN"
+    ],
+    "data": "data/formatted/volontari.csv",
+    "timestamps": "data/formatted/volontari_timestamps.csv",
+    "run_id": "bench_basic_median_delta_full_none_volontari_seed13",
+    "execution_time_in_minutes": 0.000127259890238444,
+    "volontari": {
+        "r2": {
+            "train_score": 0.35481001142700563,
+            "test_score": 0.32548263359074237,
+            "train_score_sum_cocal": 0.7006072022796437,
+            "test_score_sum_cocal": 0.7553172526967923
+        },
+        "mae": {
+            "train_score": 7.179043674159739,
+            "test_score": 7.561672976479356,
+            "train_score_sum_cocal": 7.179043674159739,
+            "test_score_sum_cocal": 7.561672976479354
+        },
+        "mse": {
+            "train_score": 104.08830463744583,
+            "test_score": 119.52684385080093,
+            "train_score_sum_cocal": 104.08830463744583,
+            "test_score_sum_cocal": 119.52684385080093
+        },
+        "rmse": {
+            "train_score": 10.202367599603821,
+            "test_score": 10.93283329475031,
+            "train_score_sum_cocal": 10.202367599603821,
+            "test_score_sum_cocal": 10.93283329475031
+        }
+    },
+    "carpineto": {
+        "r2": {
+            "train_score": 0.35481001142700563,
+            "test_score": 0.45682244447965803,
+            "train_score_sum_cocal": 0.7006072022796437,
+            "test_score_sum_cocal": 0.7713613000001447
+        },
+        "mae": {
+            "train_score": 7.179043674159739,
+            "test_score": 5.715828513591672,
+            "train_score_sum_cocal": 7.179043674159739,
+            "test_score_sum_cocal": 5.715828513591672
+        },
+        "mse": {
+            "train_score": 104.08830463744583,
+            "test_score": 58.13589181848853,
+            "train_score_sum_cocal": 104.08830463744583,
+            "test_score_sum_cocal": 58.13589181848853
+        },
+        "rmse": {
+            "train_score": 10.202367599603821,
+            "test_score": 7.624689621124818,
+            "train_score_sum_cocal": 10.202367599603821,
+            "test_score_sum_cocal": 7.624689621124818
+        }
+    },
+    "sincrotrone": {
+        "r2": {
+            "train_score": 0.35481001142700563,
+            "test_score": 0.001127697465995392,
+            "train_score_sum_cocal": 0.7006072022796437,
+            "test_score_sum_cocal": 0.5605458027924963
+        },
+        "mae": {
+            "train_score": 7.179043674159739,
+            "test_score": 5.550488938235052,
+            "train_score_sum_cocal": 7.179043674159739,
+            "test_score_sum_cocal": 5.550488938235052
+        },
+        "mse": {
+            "train_score": 104.08830463744583,
+            "test_score": 67.33337383468644,
+            "train_score_sum_cocal": 104.08830463744583,
+            "test_score_sum_cocal": 67.33337383468643
+        },
+        "rmse": {
+            "train_score": 10.202367599603821,
+            "test_score": 8.205691551276251,
+            "train_score_sum_cocal": 10.202367599603821,
+            "test_score_sum_cocal": 8.20569155127625
+        }
+    }
+}

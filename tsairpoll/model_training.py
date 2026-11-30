@@ -27,17 +27,14 @@ from tsairpoll.utils import compute_linear_scaling
 
 
 class CocalOnlyRegressor(BaseEstimator, RegressorMixin):
-    def __init__(self):
-        pass
-
+    """Raw COCAL PM10, without training or scaling."""
     def fit(self, X, y):
-        X = np.asarray(X)
-        y = np.asarray(y)
+        if 'PM10_MEAN' not in X.columns:
+            raise ValueError('PM10_MEAN is required for the raw baseline.')
         return self
 
     def predict(self, X):
-        X = np.asarray(X)
-        return X[:, -1]
+        return X['PM10_MEAN'].to_numpy(dtype=float)
 
 
 class BasicMedianRegressor(BaseEstimator, RegressorMixin):
@@ -77,62 +74,32 @@ class BasicMedianDeltaRegressor(BaseEstimator, RegressorMixin):
 
 
 class GroupedMedianDeltaRegressor(BaseEstimator, RegressorMixin):
-    """
-    A regressor that predicts y = last_column(X) + group_specific_median_delta,
-    where groups are defined by one-hot season and hourly range combinations.
-    """
+    """Median ARPA-COCAL correction per (season, time_of_day) using raw DataFrame.
 
-    def __init__(self, season_cols, hour_cols):
-        """
-        Parameters
-        ----------
-        season_cols : list of int
-            Column indices of the one-hot encoded season variables.
-        hour_cols : list of int
-            Column indices of the one-hot encoded hourly range variables.
-        """
-        self.season_cols = season_cols
-        self.hour_cols = hour_cols
-
+    An absent training group uses the global training median. All offsets are
+    estimated on training records only. No one-hot column positions are assumed.
+    """
     def fit(self, X, y):
-        X = np.asarray(X)
-        y = np.asarray(y)
-
-        last_col = X[:, -1]
-        delta = y - last_col
-
-        # Identify active season and hour index for each row
-        season_idx = np.argmax(X[:, self.season_cols], axis=1)
-        hour_idx = np.argmax(X[:, self.hour_cols], axis=1)
-
-        # Compute median delta for each (season, hour) pair
-        self.offsets_ = {}
-        for s in range(len(self.season_cols)):
-            for h in range(len(self.hour_cols)):
-                mask = (season_idx == s) & (hour_idx == h)
-                if np.any(mask):
-                    self.offsets_[(s, h)] = np.median(delta[mask])
-                else:
-                    # Default to global median if group is empty
-                    self.offsets_[(s, h)] = np.median(delta)
-
-        # Store global fallback
-        self.global_offset_ = np.median(delta)
+        required = {'season', 'time_of_day', 'PM10_MEAN'}
+        if not required.issubset(X.columns):
+            raise ValueError(f'Median correction requires {sorted(required)}.')
+        delta = np.asarray(y, dtype=float) - X['PM10_MEAN'].to_numpy(dtype=float)
+        self.global_offset_ = float(np.median(delta))
+        keys = pd.MultiIndex.from_arrays([X['season'].to_numpy(), X['time_of_day'].to_numpy()])
+        offsets = pd.Series(delta, index=keys).groupby(level=[0, 1]).median()
+        self.offsets_ = offsets.to_dict()
         return self
 
     def predict(self, X):
-        X = np.asarray(X)
-
-        last_col = X[:, -1]
-        season_idx = np.argmax(X[:, self.season_cols], axis=1)
-        hour_idx = np.argmax(X[:, self.hour_cols], axis=1)
-
-        preds = np.empty_like(last_col, dtype=float)
-        for i in range(X.shape[0]):
-            key = (season_idx[i], hour_idx[i])
-            offset = self.offsets_.get(key, self.global_offset_)
-            preds[i] = last_col[i] + offset
-        return preds
+        required = {'season', 'time_of_day', 'PM10_MEAN'}
+        if not required.issubset(X.columns):
+            raise ValueError(f'Median correction requires {sorted(required)}.')
+        pairs = zip(X['season'].to_numpy(), X['time_of_day'].to_numpy())
+        correction = np.fromiter(
+            (self.offsets_.get((season, hour), self.global_offset_) for season, hour in pairs),
+            dtype=float, count=len(X)
+        )
+        return X['PM10_MEAN'].to_numpy(dtype=float) + correction
 
 
 class DataAugmenterRegressor(BaseEstimator, RegressorMixin):
@@ -480,7 +447,7 @@ def preprocess_and_train(df, timestamps, selected_features, encoding_type, scali
     models = {
         "cocal_only": CocalOnlyRegressor(),
         "basic_median": BasicMedianRegressor(),
-        "basic_median_delta": GroupedMedianDeltaRegressor(season_cols=[0, 1, 2, 3], hour_cols=[4, 5, 6, 7]),
+        "basic_median_delta": GroupedMedianDeltaRegressor(),
         "linear": LinearRegression(),
         "gamma": GammaRegressor(),
         "poisson": PoissonRegressor(),
@@ -710,8 +677,11 @@ def preprocess_and_train(df, timestamps, selected_features, encoding_type, scali
     param_grids = {k: {k1.replace('regressor__', 'pipeline__regressor__'): param_grids_0[k][k1] for k1 in param_grids_0[k]} for k in param_grids_0}
 
     # Create pipeline
+    # The non-parametric baselines must see original named columns.
+    # They do not use scaling or one-hot encoding.
+    effective_preprocessor = 'passthrough' if model_name in ('cocal_only', 'basic_median_delta') else preprocessor
     pipeline = Pipeline([
-        ('preprocessor', preprocessor),
+        ('preprocessor', effective_preprocessor),
         ('regressor', model)
     ])
 

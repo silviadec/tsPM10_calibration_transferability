@@ -174,7 +174,8 @@ def run_subset_experiment(args, seed):
             collect_predictions(frame, site, group)
 
     fitted = model.best_estimator_ if hasattr(model, 'best_estimator_') else model
-    transformed_features = fitted.pipeline['preprocessor'].get_feature_names_out().tolist()
+    pp = fitted.pipeline['preprocessor']
+    transformed_features = features if pp == 'passthrough' else pp.get_feature_names_out().tolist()
 
     file_hashes = {
         site: {
@@ -345,15 +346,20 @@ def main():
         df = load_data(data)
         df_timestamps = load_data(timestamps)
 
-        carpineto = load_data("data/formatted/carpineto.csv")
-        carpineto_timestamps = load_data("data/formatted/carpineto_timestamps.csv")
-        sincrotrone = load_data("data/formatted/sincrotrone.csv")
-        sincrotrone_timestamps = load_data("data/formatted/sincrotrone_timestamps.csv")
-
         selected_features = features.split(',')
-
-        X_carpineto, y_carpineto = dataframe_filtered_to_numpy(carpineto, carpineto_timestamps, selected_features)
-        X_sincrotrone, y_sincrotrone = dataframe_filtered_to_numpy(sincrotrone, sincrotrone_timestamps, selected_features)
+        train_site_name = name_without_ext
+        available_sites = ('volontari', 'carpineto', 'sincrotrone')
+        if train_site_name not in available_sites:
+            raise ValueError(f'Unexpected full-training site: {train_site_name}')
+        external_arrays = {}
+        for external_site in available_sites:
+            if external_site == train_site_name:
+                continue
+            ext = load_data(f'data/formatted/{external_site}.csv')
+            ext_timestamps = load_data(f'data/formatted/{external_site}_timestamps.csv')
+            external_arrays[external_site] = dataframe_filtered_to_numpy(
+                ext, ext_timestamps, selected_features
+            )
 
         # Call training function
         start_time = time.time()
@@ -381,8 +387,11 @@ def main():
 
         metrics = ['r2', 'mae', 'mse', 'rmse']
         score_dict = {k: evaluate_model(search, X_train, X_test, y_train, y_test, k) for k in metrics}
-        score_dict_carpineto = {k: evaluate_model(search, X_train, X_carpineto, y_train, y_carpineto, k) for k in metrics}
-        score_dict_sincrotrone = {k: evaluate_model(search, X_train, X_sincrotrone, y_train, y_sincrotrone, k) for k in metrics}
+        external_score_dicts = {
+            site: {k: evaluate_model(search, X_train, X_ext, y_train, y_ext, k)
+                   for k in metrics}
+            for site, (X_ext, y_ext) in external_arrays.items()
+        }
 
         final_path = create_dir_path_results(
             os.path.join('results', f'{training_mode}_pysr{pysr_iterations}'),
@@ -408,7 +417,7 @@ def main():
                        'selected_features': selected_features,
                        'data': data, 'timestamps': timestamps, 'run_id': run_id,
                        'execution_time_in_minutes': execution_time_in_minutes,
-                       name_without_ext: {}, 'carpineto': {}, 'sincrotrone': {}}
+                       name_without_ext: {}, **{site: {} for site in external_arrays}}
 
         for k in metrics:
             # Main dataset
@@ -417,20 +426,15 @@ def main():
 
             result_dict[name_without_ext][k] = {'train_score': train_score, 'test_score': test_score,
                                                 'train_score_sum_cocal': train_score_sum_cocal, 'test_score_sum_cocal': test_score_sum_cocal}
-            # Carpineto
-            train_score, test_score = score_dict_carpineto[k]['train_score'], score_dict_carpineto[k]['test_score']
-            train_score_sum_cocal, test_score_sum_cocal = score_dict_carpineto[k]["train_score_sum_cocal"], score_dict_carpineto[k]["test_score_sum_cocal"]
-
-            result_dict['carpineto'][k] = {'train_score': train_score, 'test_score': test_score,
-                                                'train_score_sum_cocal': train_score_sum_cocal,
-                                                'test_score_sum_cocal': test_score_sum_cocal}
-            # Sincrotrone
-            train_score, test_score = score_dict_sincrotrone[k]['train_score'], score_dict_sincrotrone[k]['test_score']
-            train_score_sum_cocal, test_score_sum_cocal = score_dict_sincrotrone[k]["train_score_sum_cocal"], score_dict_sincrotrone[k]["test_score_sum_cocal"]
-
-            result_dict['sincrotrone'][k] = {'train_score': train_score, 'test_score': test_score,
-                                                'train_score_sum_cocal': train_score_sum_cocal,
-                                                'test_score_sum_cocal': test_score_sum_cocal}
+            # Fixed geographical external datasets (other than the training site).
+            for site, site_scores in external_score_dicts.items():
+                train_score, test_score = site_scores[k]['train_score'], site_scores[k]['test_score']
+                raw_train, raw_test = site_scores[k]['train_score_sum_cocal'], site_scores[k]['test_score_sum_cocal']
+                result_dict[site][k] = {
+                    'train_score': train_score, 'test_score': test_score,
+                    'train_score_sum_cocal': raw_train,
+                    'test_score_sum_cocal': raw_test,
+                }
 
         if model == 'symbolic_regression':
             fitted = search.best_estimator_ if hasattr(search, 'best_estimator_') else search
